@@ -102,23 +102,48 @@ async def _build_pool_kel_cache(config, pool_public_key, latest_hash, latest_hei
         }
 
     # Coinbase = no inputs + same public_key as the block header (pool win).
+    pq_block_key = getattr(config, "pq_public_key", "") or ""
+    won_clauses = [
+        {
+            "transactions": {
+                "$elemMatch": {
+                    "inputs.0": {"$exists": False},
+                    "inception_public_key_hash": inception_pkh,
+                }
+            }
+        }
+    ]
+    tx_clauses = [
+        {
+            "transactions.inputs.0": {"$exists": False},
+            "transactions.inception_public_key_hash": inception_pkh,
+        }
+    ]
+    if pq_block_key:
+        won_clauses.append(
+            {
+                "public_key": pq_block_key,
+                "transactions": {
+                    "$elemMatch": {
+                        "inputs.0": {"$exists": False},
+                        "version": 8,
+                    }
+                },
+            }
+        )
+        tx_clauses.append(
+            {
+                "transactions.inputs.0": {"$exists": False},
+                "transactions.version": 8,
+            }
+        )
     won_rows = await config.mongo.async_db.blocks.aggregate(
         [
-            {
-                "$match": {
-                    "transactions": {
-                        "$elemMatch": {
-                            "inputs.0": {"$exists": False},
-                            "inception_public_key_hash": inception_pkh,
-                        }
-                    }
-                }
-            },
+            {"$match": {"$or": won_clauses}},
             {"$unwind": "$transactions"},
             {
                 "$match": {
-                    "transactions.inputs.0": {"$exists": False},
-                    "transactions.inception_public_key_hash": inception_pkh,
+                    "$or": tx_clauses,
                     "$expr": {"$eq": ["$public_key", "$transactions.public_key"]},
                 }
             },
@@ -589,6 +614,15 @@ class PoolBlocksHandler(BaseWebHandler):
 
         max_target = 0x0000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
         pool_address = getattr(self.config, "address", None)
+        pq_block_key = getattr(self.config, "pq_public_key", "") or ""
+        pool_pq_address = ""
+        if pq_block_key:
+            try:
+                from yadacoin.core.pqaddress import encode_pq_address
+
+                pool_pq_address = encode_pq_address(bytes.fromhex(pq_block_key))
+            except Exception:
+                pool_pq_address = ""
 
         result_blocks = []
         for block in pool_blocks_found_list:
@@ -603,6 +637,8 @@ class PoolBlocksHandler(BaseWebHandler):
                 if prerotated and to == prerotated:
                     reward += float(output.get("value") or 0)
                 elif pool_address and to == pool_address:
+                    reward += float(output.get("value") or 0)
+                elif pool_pq_address and to == pool_pq_address:
                     reward += float(output.get("value") or 0)
 
             difficulty = (
