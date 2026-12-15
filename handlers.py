@@ -61,9 +61,9 @@ def _pool_inception_public_key_hash(config):
     if not pub:
         return None
     try:
-        from bitcoin.wallet import P2PKHBitcoinAddress
+        from yadacoin.core.keyeventlog import public_key_address
 
-        return str(P2PKHBitcoinAddress.from_pubkey(bytes.fromhex(pub)))
+        return public_key_address(pub)
     except Exception:
         return None
 
@@ -396,11 +396,7 @@ class PoolInfoHandler(BaseWebHandler):
                 / net_target
             )
             avg_network_hash_rate = (
-                len(avg_blocks_found)
-                / 36
-                * avg_net_difficulty
-                * 2**16
-                / avg_block_time
+                len(avg_blocks_found) / 36 * avg_net_difficulty * 2**16 / avg_block_time
             )
             network_hash_rate = net_difficulty * 2**16 / 600
         else:
