@@ -6,6 +6,7 @@ from tornado.web import StaticFileHandler
 
 from yadacoin import version
 from yadacoin.core.chain import CHAIN
+from yadacoin.core.dualrotation import document_kel_field
 from yadacoin.http.base import BaseHandler
 
 _POOL_STATIC = os.path.join(os.path.dirname(__file__), "static")
@@ -631,7 +632,7 @@ class PoolBlocksHandler(BaseWebHandler):
                 continue
             coinbase_tx = txns[0]
             reward = 0.0
-            prerotated = coinbase_tx.get("prerotated_key_hash") or ""
+            prerotated = document_kel_field(coinbase_tx, "prerotated_key_hash") or ""
             for output in coinbase_tx.get("outputs", []):
                 to = output.get("to")
                 if prerotated and to == prerotated:
@@ -724,7 +725,7 @@ class PoolPayoutsHandler(BaseWebHandler):
             outputs = txn.get("outputs") or []
             # Template settlement: change stays on prerotated tip; miner outs
             # are the remaining positive-value outputs.
-            prerotated = txn.get("prerotated_key_hash") or ""
+            prerotated = document_kel_field(txn, "prerotated_key_hash") or ""
             miner_outs = [
                 o
                 for o in outputs
